@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Controle Carga/Descarga - Unificado</title>
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--accent:#1f6feb}
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:12px;background:var(--bg);color:#111}
+    header{display:flex;align-items:center;gap:12px}
+    h1{font-size:18px;margin:0}
+    .container{display:grid;grid-template-columns:360px 1fr;gap:12px;margin-top:12px}
+    .card{background:var(--card);padding:12px;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
+    label{font-size:13px;color:#333}
+    input,textarea,select,button{font-size:14px}
+    input,textarea,select{width:100%;padding:8px;border-radius:8px;border:1px solid #ddd;margin-top:6px}
+    textarea{min-height:90px}
+    button{padding:8px 10px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer}
+    button.ghost{background:#eee;color:#111}
+    .small{font-size:13px;color:#666}
+    #lists{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+    .list-item{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;border:1px solid #eee;background:#fafafa}
+    .qr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:10px}
+    .qr-card{text-align:center;padding:8px;border-radius:8px;border:1px solid #f0f0f0;background:#fff}
+    video{width:320px;height:240px;background:#000;border-radius:8px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:6px;border-bottom:1px solid #eee;text-align:left}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .totals{display:flex;gap:12px;align-items:center;margin-top:8px}
+    .badge{background:#f0f4ff;padding:6px 10px;border-radius:999px}
+    .status{margin-top:8px;padding:8px;border-radius:8px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+    @media(max-width:900px){.container{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Controle de Carga/Descarga — Sistema Unificado</h1>
+    <div class="small">(Escritório e Motoristas — tudo em um)</div>
+  </header>
+
+  <div class="container">
+    <!-- coluna esquerda: criação e listas -->
+    <div>
+      <div class="card">
+        <h3 style="margin:0">Criar Viagem (salvar localmente)</h3>
+        <label>Motorista</label>
+        <input id="txtMotoristaViagem" placeholder="Nome do motorista" />
+        <label>Linha (ex: Linha 1)</label>
+        <input id="txtLinha" placeholder="Ex: Linha 1" />
+        <label>Semana / Data (ex: Semana 46 - 10/11/2025)</label>
+        <input id="txtSemana" placeholder="Ex: Semana 46" />
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="btnSalvarViagem">Salvar Viagem</button>
+          <button id="btnLimparViagem" class="ghost">Limpar</button>
+        </div>
+        <div class="small" style="margin-top:8px">Ao salvar, a viagem fica armazenada localmente (no navegador) e disponível para seleção.</div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3 style="margin:0">Gerar QR Codes (separado)</h3>
+        <label>Nomes das peças (um por linha)</label>
+        <textarea id="txtNomesQR" placeholder="Cole os nomes - um por linha"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="btnGerarQR">Gerar QR Codes</button>
+          <button id="btnLimparQR" class="ghost">Limpar</button>
+        </div>
+        <div id="qrArea" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3 style="margin:0">Viagens Salvas</h3>
+        <div id="lists"></div>
+      </div>
+    </div>
+
+    <!-- coluna direita: câmera e registros -->
+    <div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <strong>Viagem selecionada:</strong>
+            <div id="selViagem" class="small">(nenhuma) — selecione uma viagem à esquerda</div>
+          </div>
+          <div>
+            <label>Operação</label>
+            <select id="selOperacao"><option value="">-- selecione --</option><option value="Carregamento">Carregamento</option><option value="Descarga">Descarga</option></select>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:12px;margin-top:12px;align-items:flex-start">
+          <div>
+            <video id="video" playsinline></video>
+            <canvas id="canvas" width="320" height="240" style="display:none"></canvas>
+            <div class="actions">
+              <button id="btnStart">Iniciar Câmera</button>
+              <button id="btnStop" class="ghost">Parar Câmera</button>
+            </div>
+            <div id="cameraStatus" class="small status">Câmera: inativa</div>
+          </div>
+
+          <div style="flex:1">
+            <div class="totals">
+              <div class="badge">Total carregado: <span id="totalCarregado">0</span></div>
+              <div class="badge">Total descarregado: <span id="totalDescarg">0</span></div>
+            </div>
+            <div style="margin-top:8px">
+              <div class="small">Últimos registros</div>
+              <div id="log" style="max-height:300px;overflow:auto;margin-top:8px"></div>
+            </div>
+            <div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end">
+              <button id="btnExport">Exportar planilha da viagem (.xlsx)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3 style="margin:0">Status & Ajuda Rápida</h3>
+        <div class="small">Siga estes passos:</div>
+        <ol class="small">
+          <li>Crie e <strong>salve a viagem</strong> no painel à esquerda.</li>
+          <li>Selecione a viagem na lista e escolha a operação (Carregamento/Descarga).</li>
+          <li>Clique em <strong>Iniciar Câmera</strong> e permita o acesso quando o navegador pedir.</li>
+          <li>Escaneie os QR Codes — o sistema faz o som e registra as quantidades.</li>
+        </ol>
+        <div id="helpMsg" class="small" style="margin-top:8px;color:#a33"></div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="beep" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA="></audio>
+
+  <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.0/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <script>
+    // Storage keys
+    const KEY_LISTS = 'sistema_trip_lists_v1';
+    const KEY_RECORDS = 'sistema_trip_records_v1';
+    const KEY_DRIVER = 'sistema_driver_v1';
+
+    // In-memory
+    let lists = JSON.parse(localStorage.getItem(KEY_LISTS) || '[]');
+    let records = JSON.parse(localStorage.getItem(KEY_RECORDS) || '{}');
+    let currentTripId = null;
+    let currentTrip = null;
+
+    // UI refs
+    const listsDiv = document.getElementById('lists');
+    const btnSalvarViagem = document.getElementById('btnSalvarViagem');
+    const btnLimparViagem = document.getElementById('btnLimparViagem');
+    const txtLinha = document.getElementById('txtLinha');
+    const txtSemana = document.getElementById('txtSemana');
+    const txtMotoristaViagem = document.getElementById('txtMotoristaViagem');
+
+    const txtNomesQR = document.getElementById('txtNomesQR');
+    const btnGerarQR = document.getElementById('btnGerarQR');
+    const btnLimparQR = document.getElementById('btnLimparQR');
+    const qrArea = document.getElementById('qrArea');
+
+    const driverInput = document.getElementById('txtMotoristaViagem');
+    const selViagem = document.getElementById('selViagem');
+    const selOperacao = document.getElementById('selOperacao');
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const btnStart = document.getElementById('btnStart');
+    const btnStop = document.getElementById('btnStop');
+    const logBox = document.getElementById('log');
+    const totalCarregadoSpan = document.getElementById('totalCarregado');
+    const totalDescargSpan = document.getElementById('totalDescarg');
+    const btnExport = document.getElementById('btnExport');
+    const cameraStatus = document.getElementById('cameraStatus');
+    const helpMsg = document.getElementById('helpMsg');
+    const beep = document.getElementById('beep');
+
+    function sanitizeFileName(name){ return name.replace(/[\\/:*?"<>|]/g,'_'); }
+
+    // persistence
+    function saveLists(){ localStorage.setItem(KEY_LISTS, JSON.stringify(lists)); renderLists(); }
+    function saveRecords(){ localStorage.setItem(KEY_RECORDS, JSON.stringify(records)); updateTotals(); renderLog(); }
+
+    // render saved trips
+    function renderLists(){ listsDiv.innerHTML = ''; if(lists.length===0){ listsDiv.innerHTML = '<div class="small">Nenhuma viagem criada.</div>'; return; } lists.slice().reverse().forEach(l=>{ const div = document.createElement('div'); div.className='list-item'; const left = document.createElement('div'); left.innerHTML = `<strong>${l.linha}</strong><div class="small">${l.semana}</div><div class="small">Motorista: ${l.motorista || '---'}</div>`; const right = document.createElement('div'); const open = document.createElement('button'); open.textContent='Abrir'; open.onclick = ()=>openList(l.id); const downloadAll = document.createElement('button'); downloadAll.textContent='ZIP'; downloadAll.className='ghost'; downloadAll.onclick = ()=>downloadListZipFromNames(l.generatedNames || []); const del = document.createElement('button'); del.textContent='Excluir'; del.style.background='#dc3545'; del.onclick = ()=>{ if(confirm('Excluir viagem?')){ lists=lists.filter(x=>x.id!==l.id); delete records[l.id]; saveLists(); saveRecords(); }}; right.appendChild(open); right.appendChild(downloadAll); right.appendChild(del); div.appendChild(left); div.appendChild(right); listsDiv.appendChild(div); }); }
+
+    function generateId(){ return 't'+Date.now()+Math.floor(Math.random()*1000); }
+
+    // Save trip (no QR generation)
+    btnSalvarViagem.addEventListener('click', ()=>{
+      const linha = txtLinha.value.trim();
+      const semana = txtSemana.value.trim();
+      const motorista = txtMotoristaViagem.value.trim();
+      if(!linha||!semana){ alert('Preencha Linha e Semana.'); return; }
+      const id = generateId();
+      lists.push({id,linha,semana,motorista,generatedNames:[]});
+      saveLists();
+      txtLinha.value = ''; txtSemana.value = ''; txtMotoristaViagem.value = '';
+      alert('Viagem salva com sucesso. Agora selecione manualmente na lista quando for registrar.');
+    });
+    btnLimparViagem.addEventListener('click', ()=>{ txtLinha.value=''; txtSemana.value=''; txtMotoristaViagem.value=''; });
+
+    // QR generation (separate)
+    btnGerarQR.addEventListener('click', ()=>{
+      const nomes = txtNomesQR.value.split(/\r?\n/).map(s=>s.trim()).filter(s=>s);
+      if(!nomes.length){ alert('Informe os nomes das peças'); return; }
+      qrArea.innerHTML = '';
+      const grid = document.createElement('div'); grid.className='qr-grid';
+      nomes.forEach(nome=>{
+        const card = document.createElement('div'); card.className='qr-card';
+        const canvasQR = document.createElement('canvas'); canvasQR.width=120; canvasQR.height=120;
+        QRCode.toCanvas(canvasQR, nome, {width:120}, (err)=>{ if(err) console.error(err); });
+        const p = document.createElement('div'); p.textContent = nome; p.style.marginTop='6px'; p.className='small';
+        const btnDL = document.createElement('button'); btnDL.textContent='Baixar QR'; btnDL.style.marginTop='6px'; btnDL.onclick = ()=>{ const a = document.createElement('a'); a.href = canvasQR.toDataURL(); a.download = sanitizeFileName(nome)+'.png'; a.click(); };
+        card.appendChild(canvasQR); card.appendChild(p); card.appendChild(btnDL); grid.appendChild(card);
+      });
+      const zipBtn = document.createElement('button'); zipBtn.textContent='Baixar todos (ZIP)'; zipBtn.style.marginTop='10px'; zipBtn.onclick = ()=>downloadListZipFromCanvas(grid);
+      qrArea.appendChild(grid); qrArea.appendChild(zipBtn);
+    });
+    btnLimparQR.addEventListener('click', ()=>{ txtNomesQR.value=''; qrArea.innerHTML=''; });
+
+    async function downloadListZipFromCanvas(grid){ const canvases = grid.querySelectorAll('canvas'); if(canvases.length===0) return alert('Nenhum QR para baixar.'); const zip = new JSZip(); for(const cvs of canvases){ const dataUrl = cvs.toDataURL(); const base64 = dataUrl.split(',')[1]; const name = cvs.nextSibling.textContent.trim(); zip.file(sanitizeFileName(name)+'.png', base64, {base64:true}); } const blob = await zip.generateAsync({type:'blob'}); saveAs(blob, `qrcodes_${(new Date()).toISOString().slice(0,10)}.zip`); }
+    async function downloadListZipFromNames(names){ if(!names || names.length===0) return alert('Nenhum QR gerado para esta viagem.'); const zip = new JSZip(); for(const nome of names){ const canvasTmp = document.createElement('canvas'); canvasTmp.width=300; canvasTmp.height=300; try{ await QRCode.toCanvas(canvasTmp, nome, {width:300}); const dataUrl = canvasTmp.toDataURL(); const base64 = dataUrl.split(',')[1]; zip.file(sanitizeFileName(nome)+'.png', base64, {base64:true}); }catch(e){ console.error(e); } } const blob = await zip.generateAsync({type:'blob'}); saveAs(blob, `qrcodes_${(new Date()).toISOString().slice(0,10)}.zip`); }
+
+    // open trip
+    function openList(id){ const l = lists.find(x=>x.id===id); if(!l) return; currentTripId = id; currentTrip = l; selViagem.textContent = `${l.linha} — ${l.semana} (Motorista: ${l.motorista || '---'})`; if(!records[id]) records[id] = {}; saveRecords(); helpMsg.textContent='Viagem selecionada. Agora escolha a operação e inicie a câmera.'; }
+
+    // Camera & scan
+    let stream = null; let scanning=false; let lastScans = {};
+    btnStart.addEventListener('click', async ()=>{
+      // ensure trip and operation
+      if(!currentTripId){ alert('Selecione uma viagem antes de iniciar a câmera.'); return; }
+      if(!selOperacao.value){ alert('Escolha a operação (Carregamento ou Descarga).'); return; }
+      // check camera availability
+      if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ cameraStatus.textContent = 'Câmera não suportada neste navegador.'; return; }
+      try{
+        cameraStatus.textContent = 'Solicitando permissão...';
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = stream; await video.play(); scanning = true; cameraStatus.textContent = 'Câmera ativa'; scanLoop();
+      }catch(err){
+        console.error(err);
+        cameraStatus.textContent = 'Não foi possível acessar a câmera. Verifique permissões.';
+        alert('Erro ao acessar câmera: ' + (err && err.message ? err.message : err));
+      }
+    });
+
+    btnStop.addEventListener('click', ()=>{ stopCamera(); });
+
+    function stopCamera(){ scanning=false; if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } video.pause(); video.srcObject = null; cameraStatus.textContent = 'Câmera: inativa'; }
+
+    function triggerBeep(){ try{ beep.currentTime=0; beep.play(); }catch(e){} }
+
+    function formatDate(d){ const pad=n=>n.toString().padStart(2,'0'); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
+
+    function addOrUpdateRecord(tripId, code){ const op = selOperacao.value || '---'; if(!records[tripId]) records[tripId] = {}; const key = code + '||' + op; const driverUsed = (lists.find(x=>x.id===tripId)||{}).motorista || ''; if(!records[tripId][key]){ records[tripId][key] = { 'Data e Hora': formatDate(new Date()), 'Motorista': driverUsed, 'Operacao': op, 'Codigo': code, 'Quantidade': 1 }; } else { records[tripId][key]['Quantidade'] += 1; records[tripId][key]['Data e Hora'] = formatDate(new Date()); } saveRecords(); }
+
+    function renderLog(){ if(!currentTripId || !records[currentTripId]){ logBox.innerHTML = '<div class="small">Nenhum registro ainda para esta viagem.</div>'; return; } const arr = Object.values(records[currentTripId]).slice().reverse(); let html = '<table><thead><tr><th>Data</th><th>Motorista</th><th>Operação</th><th>Peça</th><th>Qtd</th></tr></thead><tbody>'; for(const r of arr.slice(0,200)){ html += `<tr><td>${r['Data e Hora']}</td><td>${r['Motorista']}</td><td>${r['Operacao']}</td><td>${r['Codigo']}</td><td>${r['Quantidade']}</td></tr>`; } html += '</tbody></table>'; logBox.innerHTML = html; }
+
+    function updateTotals(){ let loaded=0, unloaded=0; if(currentTripId && records[currentTripId]){ for(const k in records[currentTripId]){ const r = records[currentTripId][k]; if(r.Operacao === 'Carregamento' || r['Operacao'] === 'Carregamento') loaded += r.Quantidade; if(r.Operacao === 'Descarga' || r['Operacao'] === 'Descarga') unloaded += r.Quantidade; } } totalCarregadoSpan.textContent = loaded; totalDescargSpan.textContent = unloaded; }
+
+    function scanLoop(){ if(!scanning) return; if(video.readyState === video.HAVE_ENOUGH_DATA){ canvas.width = video.videoWidth; canvas.height = video.videoHeight; ctx.drawImage(video,0,0,canvas.width,canvas.height); const img = ctx.getImageData(0,0,canvas.width,canvas.height); const code = jsQR(img.data,img.width,img.height,{inversionAttempts:'attemptBoth'}); if(code){ const text = code.data.trim(); const now = Date.now(); if(!lastScans[text] || (now - lastScans[text] > 600)){ lastScans[text]=now; triggerBeep(); addOrUpdateRecord(currentTripId, text); } } } requestAnimationFrame(scanLoop); }
+
+    // export xlsx for the trip
+    function exportTripExcel(tripId){ if(!tripId) return alert('Selecione uma viagem.'); const l = lists.find(x=>x.id===tripId); if(!l) return alert('Viagem não encontrada.'); const recs = records[tripId] ? Object.values(records[tripId]) : []; if(recs.length===0) return alert('Sem registros para exportar.'); const ws = XLSX.utils.json_to_sheet(recs); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Registros'); const fname = `Viagem_${sanitizeFileName(l.linha)}_${sanitizeFileName(l.semana)}_${(new Date()).toISOString().replace(/[:.]/g,'-')}.xlsx`; XLSX.writeFile(wb,fname); }
+    btnExport.addEventListener('click', ()=>{ exportTripExcel(currentTripId); });
+
+    // initial load
+    renderLists(); renderLog(); updateTotals();
+    setInterval(()=>{ const cutoff = Date.now() - 3000; for(const k in lastScans) if(lastScans[k] < cutoff) delete lastScans[k]; },3000);
+
+  </script>
+</body>
+</html>
